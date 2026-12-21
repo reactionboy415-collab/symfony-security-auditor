@@ -144,7 +144,14 @@ final readonly class ConcurrentReviewAnalyzer
     {
         try {
             $responses = $this->batchCapableLLMClient->completeBatch($requestWindow, $this->maxConcurrent);
-        } catch (BudgetExceededException|LLMProviderException $exception) {
+        } catch (BudgetExceededException $exception) {
+            throw $exception;
+        } catch (LLMProviderException $exception) {
+            // Treat intermittent OpenSSL errors misclassified as non-transient as window-level errors
+            if (str_contains($exception->getMessage(), 'SSL_read') || str_contains($exception->getMessage(), 'bad record mac')) {
+                return $this->recordWindowErrors($pendingWindow, $exception, $coverageRecorder);
+            }
+
             throw $exception;
         } catch (Throwable $exception) {
             return $this->recordWindowErrors($pendingWindow, $exception, $coverageRecorder);
